@@ -1,6 +1,68 @@
 /** Typed API client. Every request goes through `request()` so errors stay uniform. */
 
 const BASE = "/api";
+const IS_DEMO = import.meta.env.VITE_DEMO_MODE === "true";
+
+function demoFtmResponse<T>(path: string, init?: RequestInit): T {
+  const clean = path.split("?")[0];
+  if (clean === "/workspace/active") return { active: "secom_demo" } as unknown as T;
+  if (clean === "/workspace/datasets") {
+    return {
+      active: "secom_demo",
+      count: 1,
+      note: "Static demo mode: showing bundled sample manufacturing dataset.",
+      datasets: [{ key: "secom_demo", name: "SECOM Semiconductor Line (Sample)", present: true, kind: "semiconductor", rows: 1567, cols: 590 }],
+    } as unknown as T;
+  }
+  if (clean === "/datasets/overview") {
+    return {
+      total_datasets: 1,
+      active_dataset: "secom_demo",
+      summary: "Static demo fixture — upload and live backend retraining are disabled.",
+      datasets: [{ key: "secom_demo", label: "SECOM Semiconductor Line (Demo)", rows: 1567, defect_rate: 0.066 }],
+    } as unknown as T;
+  }
+  if (clean === "/datasets/status") {
+    return { status: { state: "ready", progress: 100, message: "Static demo fixture loaded" }, datasets: [] } as unknown as T;
+  }
+  if (clean === "/production/snapshot") {
+    return {
+      key: "secom_demo",
+      total_batches: 1567,
+      defect_count: 104,
+      defect_rate: 0.0664,
+      yield_pct: 93.36,
+      top_drift_sensors: [
+        { sensor: "Sensor_059", drift_score: 0.87, station: "Etch-B" },
+        { sensor: "Sensor_103", drift_score: 0.74, station: "Litho-A" },
+        { sensor: "Sensor_312", drift_score: 0.62, station: "Deposition-C" },
+      ],
+    } as unknown as T;
+  }
+  if (clean === "/production/anomalies") {
+    return { items: [], anomalies: [], count: 0, note: "Static demo fixture" } as unknown as T;
+  }
+  if (clean === "/diagnostics/stations") {
+    return {
+      model_key: "secom_demo",
+      stations: [
+        { station: "Litho-A", severity: "medium", score: 0.74, baseline: {} },
+        { station: "Etch-B", severity: "high", score: 0.87, baseline: {} },
+        { station: "Deposition-C", severity: "low", score: 0.41, baseline: {} },
+      ],
+    } as unknown as T;
+  }
+  if (clean === "/diagnostics/cases") {
+    return { model_key: "secom_demo", cases: [{ case_id: "case-1", label: "Etch-B Drift Cascade", kind: "drift", scope: "batch", description: "Sample forensic case in static demo mode." }] } as unknown as T;
+  }
+  if (clean === "/economics/assessment") {
+    return { estimated_scrap_cost: 48200, recoverable_savings: 19400, currency: "USD", note: "Sample demonstration economics" } as unknown as T;
+  }
+  if (init?.method && init.method !== "GET") {
+    throw new ApiError("Static demo mode: dataset uploads and backend forensic recomputation require the local server.", 400);
+  }
+  return { items: [], cases: [], nodes: [], edges: [], stations: [], scenarios: [], note: "Static demo fixture" } as unknown as T;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -44,6 +106,9 @@ function describeError(status: number, statusText: string, body: unknown): strin
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (IS_DEMO) {
+    return demoFtmResponse<T>(path, init);
+  }
   // If the path contains ?key= and nothing else, or ends with ?key=, it means an empty dataset key was passed.
   // We can short-circuit the network request to avoid console errors.
   if (path.includes("key=") && path.match(/key=(&|$)/)) {
@@ -668,9 +733,14 @@ export const api = {
   status: () => request<{ status: ProcessingStatus; datasets: DatasetSummary[] }>("/datasets/status"),
   process: (force = false) => request<{ status: ProcessingStatus; message: string }>(`/datasets/process${qs({ force })}`, { method: "POST" }),
   models: () => request<Array<Record<string, any>>>("/datasets/models"),
-  columns: (key = getActiveDataset(), documentedOnly = false) =>
-    request<ColumnProfile[]>(`/datasets/${key}/columns${qs({ documented_only: documentedOnly })}`),
-  quality: (key = getActiveDataset()) => request<Record<string, any>>(`/datasets/${key}/quality`),
+  columns: (key = getActiveDataset(), documentedOnly = false) => {
+    if (key.startsWith("user:")) return Promise.resolve([]);
+    return request<ColumnProfile[]>(`/datasets/${key}/columns${qs({ documented_only: documentedOnly })}`);
+  },
+  quality: (key = getActiveDataset()) => {
+    if (key.startsWith("user:")) return Promise.resolve({});
+    return request<Record<string, any>>(`/datasets/${key}/quality`);
+  },
   linkage: () => request<Record<string, any>>("/datasets/linkage"),
   design: () => request<Record<string, any>>("/datasets/design"),
   specimens: (perClass = 8) => request<{ classes: Record<string, number>; samples: Record<string, string[]>; total_images: number; note: string }>(`/datasets/specimens${qs({ per_class: perClass })}`),
