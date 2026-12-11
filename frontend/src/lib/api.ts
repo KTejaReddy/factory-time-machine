@@ -11,7 +11,17 @@ function demoFtmResponse<T>(path: string, init?: RequestInit): T {
       active: "secom_demo",
       count: 1,
       note: "Static demo mode: showing bundled sample manufacturing dataset.",
-      datasets: [{ key: "secom_demo", name: "SECOM Semiconductor Line (Sample)", present: true, kind: "semiconductor", rows: 1567, cols: 590 }],
+      datasets: [{
+        key: "secom_demo",
+        name: "SECOM Semiconductor Line (Sample)",
+        present: true,
+        kind: "semiconductor",
+        rows: 1567,
+        cols: 590,
+        artifacts: { analyses: 3, scenarios: 2, feedback: 1 },
+        created_at: "2026-11-15T10:00:00Z",
+        updated_at: "2026-11-15T10:00:00Z",
+      }],
     } as unknown as T;
   }
   if (clean === "/datasets/overview") {
